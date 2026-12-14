@@ -93,6 +93,30 @@ ydbops --endpoint grpcs://<cluster-fqdn>:2135 \
 
 ---
 
+## Check a restart without restarting nodes
+
+Add `--dry-run` to `ydbops restart` with the same node filters and connection
+options as a normal restart. It checks:
+
+- CMS lock availability for each selected node independently, using
+  `CreateMaintenanceTask` with `task_options.dry_run=true`. A pending lock is
+  reported immediately; the command does not wait for permission.
+- Existing drain actions from all users, matched by node ID or host, even when
+  `--with-drain` is not set. A failed task listing or read fails the check.
+- SSH access by running `true` through the configured `ssh`, `pssh`, or `nssh`.
+  With `--kubeconfig`, it checks the corresponding pod and submits a Kubernetes
+  dry-run deletion (`dryRun=All`) instead of connecting by SSH.
+
+Results and problems are logged for each node, followed by a summary. Independent
+checks continue after failures; any failed check or an empty selection produces
+a nonzero exit code. Each CMS or access check is bounded to 30 seconds.
+The command does not clean up existing CMS tasks, create drain tasks, restart
+services, or actually delete pods. It requires server support for CMS and
+Kubernetes dry-run requests and never falls back to a real operation.
+Success describes current conditions, not a reservation or a guarantee that
+all selected nodes can be locked simultaneously. Process health and permission
+to run `sudo systemctl restart` are not checked by the SSH probe.
+
 ## Drain before restart
 
 `ydbops restart --with-drain` creates a separate CMS drain task for each node

@@ -275,6 +275,7 @@ func (c *defaultCMSClient) CreateMaintenanceTask(params MaintenanceTaskParams) (
 
 	request := &Ydb_Maintenance.CreateMaintenanceTaskRequest{
 		TaskOptions: &Ydb_Maintenance.MaintenanceTaskOptions{
+			DryRun:           params.DryRun,
 			TaskUid:          params.TaskUID,
 			AvailabilityMode: params.AvailabilityMode,
 			Priority:         params.Priority,

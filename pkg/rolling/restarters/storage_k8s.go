@@ -1,6 +1,8 @@
 package restarters
 
 import (
+	"context"
+
 	"github.com/ydb-platform/ydb-go-genproto/draft/protos/Ydb_Maintenance"
 	"go.uber.org/zap"
 )
@@ -77,11 +79,22 @@ func (r *StorageK8sRestarter) Filter(
 	spec FilterNodeParams,
 	cluster ClusterNodesInfo,
 ) []*Ydb_Maintenance.Node {
-	storageLabelSelector := "app.kubernetes.io/component=storage-node"
-	r.prepareK8sState(r.Opts.kubeconfigPath, storageLabelSelector, r.Opts.namespace)
-
-	filteredNodes := applyStorageK8sFilteringRules(spec, cluster, r.FQDNToPodName)
-
+	filteredNodes, err := r.FilterForDryRun(context.Background(), spec, cluster)
+	if err != nil {
+		panic(err.Error()) // The legacy Restarter.Filter interface cannot return errors.
+	}
 	r.logger.Debugf("Storage K8s restarter selected following nodes for restart: %+v", filteredNodes)
 	return filteredNodes
+}
+
+func (r *StorageK8sRestarter) FilterForDryRun(ctx context.Context, spec FilterNodeParams, cluster ClusterNodesInfo) ([]*Ydb_Maintenance.Node, error) {
+	storageLabelSelector := "app.kubernetes.io/component=storage-node"
+	if err := r.prepareK8sState(ctx, r.Opts.kubeconfigPath, storageLabelSelector, r.Opts.namespace); err != nil {
+		return nil, err
+	}
+	return applyStorageK8sFilteringRules(spec, cluster, r.FQDNToPodName), nil
+}
+
+func (r *StorageK8sRestarter) CheckNode(ctx context.Context, node *Ydb_Maintenance.Node) error {
+	return r.checkPod(ctx, node.Host, node.Port, r.Opts.namespace)
 }

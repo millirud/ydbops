@@ -1,6 +1,9 @@
 package restart
 
 import (
+	"context"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -14,10 +17,12 @@ import (
 
 type Options struct {
 	*rolling.RestartOptions
+	DryRun bool
 }
 
 func (o *Options) DefineFlags(fs *pflag.FlagSet) {
 	o.RestartOptions.DefineFlags(fs)
+	fs.BoolVar(&o.DryRun, "dry-run", false, "Check CMS lock availability, existing drain tasks and SSH or Kubernetes access without restarting nodes. Default: false.")
 }
 
 func PrepareRestarters(
@@ -72,6 +77,18 @@ func (o *Options) Run(f cmdutil.Factory) error {
 	)
 
 	bothUnspecified := !o.Storage && !o.Tenant
+	if o.DryRun {
+		var selected []restarters.Restarter
+		if o.Storage || bothUnspecified {
+			selected = append(selected, storageRestarter)
+		}
+		if o.Tenant || bothUnspecified {
+			selected = append(selected, tenantRestarter)
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer cancel()
+		return rolling.CheckRestart(ctx, o.RestartOptions, zap.S(), f.GetCMSClient(), selected...)
+	}
 
 	var executer rolling.Executer
 	var err error

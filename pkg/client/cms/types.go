@@ -21,6 +21,7 @@ const (
 )
 
 type MaintenanceTaskParams struct {
+	DryRun           bool
 	TaskType         MaintenanceTaskType
 	TaskUID          string
 	AvailabilityMode Ydb_Maintenance.AvailabilityMode

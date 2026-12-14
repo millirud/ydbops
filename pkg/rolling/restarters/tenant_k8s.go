@@ -1,6 +1,7 @@
 package restarters
 
 import (
+	"context"
 	"time"
 
 	"github.com/ydb-platform/ydb-go-genproto/draft/protos/Ydb_Maintenance"
@@ -59,13 +60,22 @@ func applyTenantK8sFilteringRules(
 }
 
 func (r *TenantK8sRestarter) Filter(spec FilterNodeParams, cluster ClusterNodesInfo) []*Ydb_Maintenance.Node {
-	databaseLabelSelector := "app.kubernetes.io/component=dynamic-node"
-
-	r.prepareK8sState(r.Opts.kubeconfigPath, databaseLabelSelector, r.Opts.namespace)
-
-	filteredNodes := applyTenantK8sFilteringRules(spec, cluster, r.FQDNToPodName)
-
+	filteredNodes, err := r.FilterForDryRun(context.Background(), spec, cluster)
+	if err != nil {
+		panic(err.Error()) // The legacy Restarter.Filter interface cannot return errors.
+	}
 	r.logger.Debugf("Tenant K8s restarter selected following nodes for restart: %+v", filteredNodes)
-
 	return filteredNodes
+}
+
+func (r *TenantK8sRestarter) FilterForDryRun(ctx context.Context, spec FilterNodeParams, cluster ClusterNodesInfo) ([]*Ydb_Maintenance.Node, error) {
+	databaseLabelSelector := "app.kubernetes.io/component=dynamic-node"
+	if err := r.prepareK8sState(ctx, r.Opts.kubeconfigPath, databaseLabelSelector, r.Opts.namespace); err != nil {
+		return nil, err
+	}
+	return applyTenantK8sFilteringRules(spec, cluster, r.FQDNToPodName), nil
+}
+
+func (r *TenantK8sRestarter) CheckNode(ctx context.Context, node *Ydb_Maintenance.Node) error {
+	return r.checkPod(ctx, node.Host, node.Port, r.Opts.namespace)
 }
